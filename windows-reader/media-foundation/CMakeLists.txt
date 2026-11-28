@@ -9,3 +9,7 @@ add_executable(BigjoeMfFrameFeedTest ../mf_frame_feed_test.cpp)
 target_link_libraries(BigjoeMfFrameFeedTest PRIVATE BigjoeMfFrameFeed)
 add_test(NAME BigjoeMfFrameFeed COMMAND BigjoeMfFrameFeedTest)
 set_tests_properties(BigjoeMfFrameFeed PROPERTIES TIMEOUT 15)
+
+add_executable(BigjoeOutputPreview ../output_preview.cpp)
+target_compile_options(BigjoeOutputPreview PRIVATE /W4)
+target_link_libraries(BigjoeOutputPreview PRIVATE BigjoeMfFrameFeed gdi32 user32)
