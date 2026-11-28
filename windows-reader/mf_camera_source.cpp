@@ -274,7 +274,7 @@ public:
         if (FAILED(hr)) return hr;
         if (!selected || streamId != 0) return MF_E_INVALIDREQUEST;
 
-        hr = events_->QueueEventParamUnk(announced_ ? MEUpdatedStream : MENewStream, GUID_NULL, S_OK, stream_.Get());
+        hr = events_->QueueEventParamUnk(announced_ ? MEUpdatedStream : MENewStream, GUID_NULL, S_OK, static_cast<IMFMediaStream*>(stream_.Get()));
         if (FAILED(hr)) return hr;
         announced_ = true;
         hr = stream_->Start(position);
