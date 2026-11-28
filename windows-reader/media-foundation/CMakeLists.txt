@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(BigjoeMediaFoundation LANGUAGES CXX)
 add_subdirectory(.. reader)
-add_library(BigjoeMfFrameFeed STATIC ../frame_worker.cpp ../mf_frame_feed.cpp)
+add_library(BigjoeMfFrameFeed STATIC ../frame_worker.cpp ../mf_frame_feed.cpp ../mf_stream_delivery.cpp)
 target_compile_options(BigjoeMfFrameFeed PRIVATE /W4)
 target_link_libraries(BigjoeMfFrameFeed PUBLIC BigjoeFrameReader mfplat mfuuid)
 enable_testing()
