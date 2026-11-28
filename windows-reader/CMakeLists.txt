@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.21)
+project(BigjoeFrameReader LANGUAGES CXX)
+if(NOT WIN32 OR NOT MSVC)
+  message(FATAL_ERROR "Build the frame reader with Visual Studio C++ and the Windows SDK.")
+endif()
+add_library(BigjoeFrameReader STATIC frame_reader.cpp)
+target_compile_features(BigjoeFrameReader PUBLIC cxx_std_17)
+target_include_directories(BigjoeFrameReader PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(BigjoeFrameReader PRIVATE /W4)
+target_link_libraries(BigjoeFrameReader PUBLIC winhttp windowscodecs ole32)
+
+add_executable(BigjoeFrameReaderSmoke smoke.cpp)
+target_link_libraries(BigjoeFrameReaderSmoke PRIVATE BigjoeFrameReader)
