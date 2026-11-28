@@ -1,4 +1,6 @@
 #include "mf_frame_feed.h"
+#include "mf_stream_delivery.h"
+#include <mferror.h>
 #include <mfapi.h>
 #include <wrl/client.h>
 #include <atomic>
@@ -30,6 +32,45 @@ bool CheckSample(bigjoe::MfFrameFeed& feed, IMFMediaType* token, bool& isRed) {
     const bool black = fullFrame && data[0] == 0 && data[1] == 0 && data[2] == 0 && data[3] == 255;
     isRed = fullFrame && data[0] == 0 && data[1] == 0 && data[2] == 255 && data[3] == 255;
     return SUCCEEDED(buffer->Unlock()) && (black || isRed);
+}
+
+bool VerifyDelivery() {
+    bigjoe::MfFrameFeed feed([](bigjoe::Pixels&) { return false; });
+    bigjoe::MfStreamDelivery delivery(feed);
+    ComPtr<IMFMediaEventQueue> events;
+    if (FAILED(MFCreateEventQueue(events.GetAddressOf()))) return false;
+    ComPtr<IMFMediaType> token;
+    if (FAILED(MFCreateMediaType(token.GetAddressOf()))) return false;
+    if (delivery.RequestSample(token.Get()) != MF_E_INVALIDREQUEST ||
+        FAILED(delivery.Start(events.Get())) ||
+        delivery.DeliverNext(0) != S_FALSE ||
+        FAILED(delivery.RequestSample(token.Get())) ||
+        FAILED(delivery.DeliverNext(1'000'000))) return false;
+    ComPtr<IMFMediaEvent> event;
+    MediaEventType eventType{};
+    if (FAILED(events->GetEvent(MF_EVENT_FLAG_NO_WAIT, event.GetAddressOf())) ||
+        FAILED(event->GetType(&eventType)) || eventType != MEMediaSample) return false;
+    PROPVARIANT payload{};
+    const HRESULT valueResult = event->GetValue(&payload);
+    ComPtr<IMFSample> sample;
+    if (SUCCEEDED(valueResult) && payload.vt == VT_UNKNOWN && payload.punkVal) {
+        payload.punkVal->QueryInterface(IID_PPV_ARGS(sample.GetAddressOf()));
+    }
+    PropVariantClear(&payload);
+    LONGLONG time = 0;
+    ComPtr<IUnknown> actualToken;
+    if (!sample || FAILED(sample->GetSampleTime(&time)) || time != 1'000'000 ||
+        FAILED(sample->GetUnknown(MFSampleExtension_Token, IID_PPV_ARGS(actualToken.GetAddressOf()))) ||
+        actualToken.Get() != static_cast<IUnknown*>(token.Get())) return false;
+    for (int i = 0; i < 8; ++i) {
+        if (FAILED(delivery.RequestSample(nullptr))) return false;
+    }
+    if (delivery.RequestSample(nullptr) != MF_E_NOTACCEPTING ||
+        delivery.DeliverNext(1'000'000) != E_INVALIDARG) return false;
+    delivery.Stop();
+    if (FAILED(delivery.Start(events.Get())) || delivery.DeliverNext(0) != S_FALSE) return false;
+    delivery.Stop();
+    return SUCCEEDED(events->Shutdown());
 }
 
 bool Verify() {
@@ -74,7 +115,7 @@ bool Verify() {
 int main() {
     if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return 1;
     const HRESULT startup = MFStartup(MF_VERSION);
-    const bool passed = SUCCEEDED(startup) && Verify();
+    const bool passed = SUCCEEDED(startup) && Verify() && VerifyDelivery();
     if (SUCCEEDED(startup)) MFShutdown();
     CoUninitialize();
     std::puts(passed ? "Media Foundation sample smoke test passed." : "Media Foundation sample smoke test failed.");
