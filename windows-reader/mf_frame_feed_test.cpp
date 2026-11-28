@@ -1,4 +1,5 @@
 #include "mf_frame_feed.h"
+#include "mf_camera_source.h"
 #include "mf_stream_delivery.h"
 #include <mferror.h>
 #include <mfapi.h>
@@ -73,6 +74,47 @@ bool VerifyDelivery() {
     return SUCCEEDED(events->Shutdown());
 }
 
+bool VerifyCameraSource() {
+    ComPtr<IMFMediaSource> source;
+    if (FAILED(bigjoe::CreateCameraSource([](bigjoe::Pixels&) { return false; }, source.GetAddressOf()))) return false;
+    const auto test = [&] {
+        ComPtr<IMFPresentationDescriptor> descriptor;
+        if (FAILED(source->CreatePresentationDescriptor(descriptor.GetAddressOf()))) return false;
+        PROPVARIANT position{};
+        if (FAILED(source->Start(descriptor.Get(), nullptr, &position))) return false;
+
+        ComPtr<IMFMediaEvent> announcement;
+        MediaEventType type{};
+        if (FAILED(source->GetEvent(MF_EVENT_FLAG_NO_WAIT, announcement.GetAddressOf())) ||
+            FAILED(announcement->GetType(&type)) || type != MENewStream) return false;
+        PROPVARIANT payload{};
+        const HRESULT valueResult = announcement->GetValue(&payload);
+        ComPtr<IMFMediaStream> stream;
+        if (SUCCEEDED(valueResult) && payload.vt == VT_UNKNOWN && payload.punkVal) {
+            payload.punkVal->QueryInterface(IID_PPV_ARGS(stream.GetAddressOf()));
+        }
+        PropVariantClear(&payload);
+        if (!stream || FAILED(stream->RequestSample(nullptr))) return false;
+
+        const auto deadline = std::chrono::steady_clock::now() + 2s;
+        do {
+            ComPtr<IMFMediaEvent> event;
+            const HRESULT hr = stream->GetEvent(MF_EVENT_FLAG_NO_WAIT, event.GetAddressOf());
+            if (hr == MF_E_NO_EVENTS_AVAILABLE) {
+                std::this_thread::sleep_for(10ms);
+                continue;
+            }
+            if (FAILED(hr) || FAILED(event->GetType(&type)) || type == MEError) return false;
+            if (type == MEMediaSample) {
+                return SUCCEEDED(source->Stop()) && stream->RequestSample(nullptr) == MF_E_INVALIDREQUEST;
+            }
+        } while (std::chrono::steady_clock::now() < deadline);
+        return false;
+    };
+    const bool passed = test();
+    return SUCCEEDED(source->Shutdown()) && passed;
+}
+
 bool Verify() {
     ComPtr<IMFMediaType> type;
     if (FAILED(bigjoe::MfFrameFeed::CreateMediaType(type.GetAddressOf()))) return false;
@@ -115,7 +157,7 @@ bool Verify() {
 int main() {
     if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return 1;
     const HRESULT startup = MFStartup(MF_VERSION);
-    const bool passed = SUCCEEDED(startup) && Verify() && VerifyDelivery();
+    const bool passed = SUCCEEDED(startup) && Verify() && VerifyDelivery() && VerifyCameraSource();
     if (SUCCEEDED(startup)) MFShutdown();
     CoUninitialize();
     std::puts(passed ? "Media Foundation sample smoke test passed." : "Media Foundation sample smoke test failed.");
