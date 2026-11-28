@@ -1,0 +1,46 @@
+name: Build BIGJOE Windows camera test utility
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'CMakeLists.txt'
+      - 'main.cpp'
+      - 'Sign-Release.ps1'
+      - '.github/workflows/windows-camera-check.yml'
+  pull_request:
+    paths:
+      - 'CMakeLists.txt'
+      - 'main.cpp'
+      - 'Sign-Release.ps1'
+      - '.github/workflows/windows-camera-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Configure x64 build
+        run: cmake -S . -B build -A x64
+      - name: Compile test utility
+        run: cmake --build build --config Release
+      - name: Stage unsigned compatibility utility
+        shell: pwsh
+        run: |
+          New-Item -Type Directory -Path artifacts | Out-Null
+          Copy-Item -LiteralPath build/Release/BigjoeNativeCameraCheck.exe, README.md, Sign-Release.ps1 -Destination artifacts
+          $hash = Get-FileHash -LiteralPath artifacts/BigjoeNativeCameraCheck.exe -Algorithm SHA256
+          "$($hash.Hash)  BigjoeNativeCameraCheck.exe" | Set-Content -Encoding ascii artifacts/SHA256SUMS.txt
+      - name: Upload unsigned Windows test artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bigjoe-camera-check-windows-x64-unsigned
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
