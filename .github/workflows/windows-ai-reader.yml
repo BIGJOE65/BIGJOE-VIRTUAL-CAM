@@ -1,0 +1,56 @@
+name: Verify Windows AI frame reader
+on:
+  push:
+    paths:
+      - 'windows-reader/**'
+      - '.github/workflows/windows-ai-reader.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and link x64 reader
+        run: |
+          cmake -S windows-reader -B reader-build -A x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build reader-build --config Release
+      - name: Verify WinHTTP and JPEG decoding with loopback fixtures
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $bitmap = [System.Drawing.Bitmap]::new(640, 360)
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          try {
+            $graphics.Clear([System.Drawing.Color]::Red)
+            $bitmap.Save((Join-Path $PWD 'reader-fixture.jpg'), [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          } finally {
+            $graphics.Dispose()
+            $bitmap.Dispose()
+          }
+          @'
+          const { createServer } = require('node:http');
+          const { spawn } = require('node:child_process');
+          const { readFileSync } = require('node:fs');
+          const jpeg = readFileSync('reader-fixture.jpg');
+          const responses = new Map([
+            ['Bearer ' + 'a'.repeat(64), [200, jpeg]],
+            ['Bearer ' + 'b'.repeat(64), [200, Buffer.from([255,216,255,217])]],
+            ['Bearer ' + 'd'.repeat(64), [204]],
+          ]);
+          const server = createServer((request, response) => {
+            const [status, body] = request.url === '/frame' && request.method === 'GET'
+              ? responses.get(request.headers.authorization) ?? [401] : [404];
+            response.writeHead(status, body ? { 'Content-Type': 'image/jpeg', 'Content-Length': body.length } : {});
+            response.end(body);
+          });
+          server.listen(47981, '127.0.0.1', () => {
+            const check = spawn('reader-build/Release/BigjoeFrameReaderSmoke.exe', [], { stdio: 'inherit', timeout: 15000 });
+            check.on('error', error => { console.error(error); process.exitCode = 1; server.close(); });
+            check.on('exit', code => { process.exitCode = code ?? 1; server.close(); });
+          });
+          '@ | Set-Content -Encoding ascii reader-fixture.cjs
+          node reader-fixture.cjs
