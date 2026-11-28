@@ -1,24 +1,3 @@
-CMakeLists.txt
-README.md
-camera_activation.cpp
-camera_activation.def
-camera_activation_test.cpp
-camera_class_id.h
-camera_session.cpp
-frame_format.h
-frame_reader.cpp
-frame_reader.h
-frame_worker.cpp
-frame_worker.h
-mf_camera_source.cpp
-mf_camera_source.h
-mf_frame_feed.cpp
-mf_frame_feed.h
-mf_frame_feed_test.cpp
-mf_stream_delivery.cpp
-mf_stream_delivery.h
-output_preview.cpp
-BIGJOE_Windows_AI_Output_Preview.tar.gz
 #define NOMINMAX
 #include "frame_reader.h"
 #include "frame_worker.h"
