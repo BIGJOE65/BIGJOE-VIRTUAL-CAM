@@ -24,6 +24,8 @@ This checklist separates what automated builds can verify from what requires an 
 
 For each test, record the tester/date, exact source commit and artifact SHA-256, Windows edition/build/architecture, device model, camera/microphone endpoints, application versions, expected result, observed result, and logs/screenshots that do not reveal tokens or personal data.
 
+- [ ] Primary client: WhatsApp Desktop on Windows 11 x64. Verify camera enumeration, AI frame delivery, start/stop, and a live call.
+- [ ] Additional clients, in order: Telegram Desktop, Chrome, Microsoft Teams, and Zoom. Record each client version and test result separately; compatibility in one client does not imply compatibility in another.
 - [ ] Camera appears in Windows and each explicitly supported call client after install/restart as needed.
 - [ ] The actual hosted AI output is delivered, is fresh, and visibly shows `BIGJOE AI OUTPUT` to the remote participant.
 - [ ] Output switches to black on invalid/expired/revoked session and recovers only after an authorized session is restored.
