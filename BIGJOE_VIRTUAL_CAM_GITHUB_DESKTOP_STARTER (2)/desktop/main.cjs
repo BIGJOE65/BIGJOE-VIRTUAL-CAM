@@ -104,21 +104,8 @@ function installApplicationMenu() {
         {
           label: 'START CAMERA',
           click: () => {
-            void dialog.showMessageBox(mainWindow, {
-              type: 'question',
-              title: 'Start BIGJOE camera output?',
-              message: 'Enable the authenticated local AI video receiver?',
-              detail: 'This enables frame delivery to the native camera; it does not activate a physical camera by itself. The hosted studio must support this receiver, and its camera and microphone requests still require your separate approval.',
-              buttons: ['Cancel', 'Start camera output'],
-              defaultId: 0,
-              cancelId: 0,
-              noLink: true
-            }).then(({ response }) => {
-              if (response === 1) {
-                receiver.setActive(true);
-                updateReceiverStatus();
-              }
-            });
+            receiver.setActive(true);
+            updateReceiverStatus();
           }
         },
         {
