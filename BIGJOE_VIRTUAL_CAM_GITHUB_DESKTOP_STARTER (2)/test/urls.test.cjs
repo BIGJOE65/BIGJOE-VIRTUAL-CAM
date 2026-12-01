@@ -17,11 +17,10 @@ test('only the exact BIGJOE HTTPS origin is an app URL', () => {
   ]) assert.equal(isAppUrl(invalid), false, invalid);
 });
 
-test('external navigation is restricted to named messaging and OBS domains', () => {
-  assert.equal(isAllowedExternalUrl('https://obsproject.com/download'), true);
+test('external navigation is restricted to named messaging domains', () => {
   assert.equal(isAllowedExternalUrl('https://web.whatsapp.com/'), true);
   assert.equal(isAllowedExternalUrl('https://web.telegram.org/'), true);
   assert.equal(isAllowedExternalUrl('https://github.com/'), false);
-  assert.equal(isAllowedExternalUrl('https://obsproject.com.evil.example/'), false);
+  assert.equal(isAllowedExternalUrl('https://obsproject.com/download'), false);
   assert.equal(isAllowedExternalUrl('http://obsproject.com/download'), false);
 });

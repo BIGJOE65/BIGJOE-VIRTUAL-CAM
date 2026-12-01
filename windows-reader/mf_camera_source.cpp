@@ -1,6 +1,7 @@
 #include "mf_camera_source.h"
 #include "mf_stream_delivery.h"
 #include "frame_reader.h"
+#include <windows.h>
 #include <mfapi.h>
 #include <mferror.h>
 #include <ks.h>
@@ -21,6 +22,14 @@ using Flags = RuntimeClassFlags<ClassicCom>;
 struct ComThread {
     HRESULT status = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     ~ComThread() { if (SUCCEEDED(status)) CoUninitialize(); }
+};
+
+struct SecureToken {
+    explicit SecureToken(const std::wstring& token) : value(token) {}
+    ~SecureToken() {
+        if (!value.empty()) SecureZeroMemory(value.data(), value.size() * sizeof(wchar_t));
+    }
+    std::wstring value;
 };
 
 class CameraStream final : public RuntimeClass<Flags, ChainInterfaces<IMFMediaStream2, IMFMediaStream, IMFMediaEventGenerator>, FtmBase> {
@@ -352,9 +361,11 @@ HRESULT CreateCameraSource(const std::wstring& sessionToken, IMFMediaSource** so
     *source = nullptr;
     if (!ValidToken(sessionToken)) return E_INVALIDARG;
     try {
-        return CreateCameraSource([sessionToken](Pixels& pixels) {
+        const auto secureToken = std::make_shared<SecureToken>(sessionToken);
+        return CreateCameraSource([secureToken](Pixels& pixels) {
             thread_local ComThread apartment;
-            return SUCCEEDED(apartment.status) && ReadFrame(sessionToken, pixels) == ReadResult::frame;
+            return SUCCEEDED(apartment.status) &&
+                ReadFrame(secureToken->value, pixels) == ReadResult::frame;
         }, source);
     } catch (const std::bad_alloc&) {
         return E_OUTOFMEMORY;

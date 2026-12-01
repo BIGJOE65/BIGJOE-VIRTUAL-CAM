@@ -1,5 +1,6 @@
 #include "camera_class_id.h"
 #include "mf_camera_source.h"
+#include "session_token_store.h"
 #include <wrl/implements.h>
 #include <new>
 
@@ -15,8 +16,14 @@ public:
 
         try {
             ComPtr<IMFMediaSource> source;
-            const HRESULT created = bigjoe::CreateCameraSource(
-                [](bigjoe::Pixels&) { return false; }, source.GetAddressOf());
+            std::wstring token;
+            const HRESULT loaded = bigjoe::LoadSessionToken(token);
+            if (FAILED(loaded) && loaded != HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND) &&
+                loaded != HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND)) return loaded;
+            const HRESULT created = SUCCEEDED(loaded)
+                ? bigjoe::CreateCameraSource(token, source.GetAddressOf())
+                : bigjoe::CreateCameraSource([](bigjoe::Pixels&) { return false; }, source.GetAddressOf());
+            if (!token.empty()) SecureZeroMemory(token.data(), token.size() * sizeof(wchar_t));
             if (FAILED(created)) return created;
             const HRESULT queried = source->QueryInterface(iid, object);
             if (FAILED(queried)) source->Shutdown();

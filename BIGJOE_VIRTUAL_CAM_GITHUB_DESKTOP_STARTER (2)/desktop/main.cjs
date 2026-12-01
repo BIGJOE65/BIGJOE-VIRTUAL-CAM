@@ -2,6 +2,7 @@
 
 const { app, BrowserWindow, dialog, session, shell } = require('electron');
 const { APP_URL, isAppUrl, isAllowedExternalUrl } = require('./urls.cjs');
+const { describeRequestedMedia } = require('./media-permissions.cjs');
 
 let mainWindow = null;
 
@@ -14,8 +15,13 @@ function openExternalSafely(url) {
 function configurePermissions() {
   // A website cannot receive camera/microphone permission automatically.
   // Permission is limited to the existing BIGJOE HTTPS origin and requires a user decision.
-  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
     if (!isAppUrl(webContents.getURL()) || permission !== 'media') {
+      callback(false);
+      return;
+    }
+    const devices = describeRequestedMedia(details && details.mediaTypes);
+    if (!devices) {
       callback(false);
       return;
     }
@@ -27,8 +33,8 @@ function configurePermissions() {
     void dialog.showMessageBox(win, {
       type: 'question',
       title: 'BIGJOE Virtual Cam — device access',
-      message: 'Allow BIGJOE Virtual Cam Studio to use the camera and/or microphone?',
-      detail: 'Only allow this when you deliberately choose Start Camera. You can stop the camera in the studio or close this application.',
+      message: `Allow BIGJOE Virtual Cam Studio to use your ${devices}?`,
+      detail: 'This permission applies only to the BIGJOE HTTPS studio. Only allow it when you deliberately start a camera or microphone feature. You can stop capture in the studio or close this application.',
       buttons: ['Deny', 'Allow'],
       defaultId: 0,
       cancelId: 0,

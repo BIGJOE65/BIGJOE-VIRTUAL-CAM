@@ -3,8 +3,6 @@
 const APP_ORIGIN = 'https://bigjoe-virtual-cam-studio-9u2r7j.v2.appdeploy.ai';
 const APP_URL = APP_ORIGIN + '/';
 const EXTERNAL_HOSTS = new Set([
-  'obsproject.com',
-  'www.obsproject.com',
   'web.whatsapp.com',
   'web.telegram.org',
   'telegram.org',

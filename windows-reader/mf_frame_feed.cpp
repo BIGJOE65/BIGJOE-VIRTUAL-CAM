@@ -52,6 +52,7 @@ HRESULT MfFrameFeed::CreateSample(LONGLONG time, IUnknown* requestToken, IMFSamp
     const auto pixels = std::unique_ptr<Pixels>(new (std::nothrow) Pixels);
     if (!pixels) return E_OUTOFMEMORY;
     worker_.CopyLatest(*pixels);
+    DiscloseAiOutput(*pixels);
 
     constexpr DWORD size = stride * height;
     ComPtr<IMFMediaBuffer> buffer;

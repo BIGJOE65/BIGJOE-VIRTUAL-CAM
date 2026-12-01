@@ -1,0 +1,122 @@
+name: Windows x64 build, tests, and installers
+
+on:
+  push:
+    branches: [main, codex/verify-media-foundation-adapter]
+    paths:
+      - 'CMakeLists.txt'
+      - 'windows-reader/**'
+      - 'bigjoe-camera.iss'
+      - 'README.md'
+      - 'BIGJOE_VIRTUAL_CAM_GITHUB_DESKTOP_STARTER (2)/**'
+      - '.github/workflows/windows-production.yml'
+  pull_request:
+    paths:
+      - 'CMakeLists.txt'
+      - 'windows-reader/**'
+      - 'bigjoe-camera.iss'
+      - 'README.md'
+      - 'BIGJOE_VIRTUAL_CAM_GITHUB_DESKTOP_STARTER (2)/**'
+      - '.github/workflows/windows-production.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure native x64 targets
+        run: cmake -S windows-reader/media-foundation -B mf-build -A x64
+
+      - name: Compile native camera and tests
+        run: cmake --build mf-build --config Release
+
+      - name: Run Media Foundation regression tests
+        run: ctest --test-dir mf-build -C Release --output-on-failure
+
+      - name: Run authenticated frame-reader loopback tests
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $bitmap = [System.Drawing.Bitmap]::new(640, 360)
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          try {
+            $graphics.Clear([System.Drawing.Color]::Red)
+            $bitmap.Save((Join-Path $PWD 'reader-fixture.jpg'), [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          } finally {
+            $graphics.Dispose()
+            $bitmap.Dispose()
+          }
+          @'
+          const { createServer } = require('node:http');
+          const { spawn } = require('node:child_process');
+          const { readFileSync } = require('node:fs');
+          const jpeg = readFileSync('reader-fixture.jpg');
+          const responses = new Map([
+            ['Bearer ' + 'a'.repeat(64), [200, jpeg]],
+            ['Bearer ' + 'b'.repeat(64), [200, Buffer.from([255,216,255,217])]],
+            ['Bearer ' + 'd'.repeat(64), [204]],
+            ['Bearer ' + 'e'.repeat(64), [200, jpeg, 'text/plain']],
+          ]);
+          const server = createServer((request, response) => {
+            const [status, body, contentType = 'image/jpeg'] = request.url === '/frame' && request.method === 'GET'
+              ? responses.get(request.headers.authorization) ?? [401] : [404];
+            response.writeHead(status, body ? { 'Content-Type': contentType, 'Content-Length': body.length } : {});
+            response.end(body);
+          });
+          server.listen(47981, '127.0.0.1', () => {
+            const check = spawn('mf-build/reader/Release/BigjoeFrameReaderSmoke.exe', [], { stdio: 'inherit' });
+            const timeout = setTimeout(() => { check.kill(); process.exitCode = 1; server.close(); }, 15000);
+            check.on('error', error => { clearTimeout(timeout); console.error(error); process.exitCode = 1; server.close(); });
+            check.on('exit', code => { clearTimeout(timeout); process.exitCode = code ?? 1; server.close(); });
+          });
+          '@ | Set-Content -Encoding ascii reader-fixture.cjs
+          node reader-fixture.cjs
+
+      - name: Run hosted-studio wrapper regression tests
+        shell: pwsh
+        working-directory: BIGJOE_VIRTUAL_CAM_GITHUB_DESKTOP_STARTER (2)
+        run: |
+          npm install --no-package-lock --no-audit --no-fund
+          npm run check
+          npm run dist:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Package native standalone installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path -LiteralPath $compiler)) { throw "Inno Setup compiler not found: $compiler" }
+          & $compiler bigjoe-camera.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-FileHash -Algorithm SHA256 -LiteralPath release/BIGJOE-Virtual-Camera-Setup-0.2.0.exe |
+            ForEach-Object { "$($_.Hash)  $($_.Path | Split-Path -Leaf)" } |
+            Set-Content -Encoding ascii release/SHA256SUMS.txt
+
+      - name: Upload unsigned native installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: bigjoe-native-camera-windows-x64-unsigned
+          path: |
+            release/BIGJOE-Virtual-Camera-Setup-0.2.0.exe
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload unsigned hosted-studio desktop installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: bigjoe-hosted-studio-windows-x64-unsigned
+          path: BIGJOE_VIRTUAL_CAM_GITHUB_DESKTOP_STARTER (2)/release/*.exe
+          if-no-files-found: error
+          retention-days: 14

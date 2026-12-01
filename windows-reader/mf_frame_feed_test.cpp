@@ -30,9 +30,14 @@ bool CheckSample(bigjoe::MfFrameFeed& feed, IMFMediaType* token, bool& isRed) {
     DWORD size = 0;
     if (FAILED(buffer->Lock(&data, nullptr, &size))) return false;
     const bool fullFrame = size == bigjoe::stride * bigjoe::height;
+    const auto banner = (static_cast<std::size_t>(bigjoe::height - 28) * bigjoe::width + 8) * 4;
+    const auto disclosure = (static_cast<std::size_t>(bigjoe::height - 23) * bigjoe::width + 16) * 4;
+    const bool labeled = fullFrame && data[banner] == 24 && data[banner + 1] == 31 &&
+        data[banner + 2] == 40 && data[disclosure] == 255 && data[disclosure + 1] == 255 &&
+        data[disclosure + 2] == 255;
     const bool black = fullFrame && data[0] == 0 && data[1] == 0 && data[2] == 0 && data[3] == 255;
     isRed = fullFrame && data[0] == 0 && data[1] == 0 && data[2] == 255 && data[3] == 255;
-    return SUCCEEDED(buffer->Unlock()) && (black || isRed);
+    return SUCCEEDED(buffer->Unlock()) && labeled && (black || isRed);
 }
 
 bool VerifyDelivery() {

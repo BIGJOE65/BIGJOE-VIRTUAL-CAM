@@ -1,41 +1,57 @@
-# BIGJOE Native Camera Check
+# BIGJOE Virtual Camera for Windows
 
-This Windows 11 prototype checks whether a Media Foundation camera created without OBS is visible to calling apps. It publishes Microsoft's synthetic test pattern. It does not capture the webcam, send BIGJOE effects, or start calls.
+This repository builds a user-scoped Windows Media Foundation virtual camera and a separate Electron wrapper for the existing BIGJOE hosted studio. The native camera is a software Media Foundation source; it does not depend on OBS or install a kernel camera driver.
 
-## Build
+## What is included
 
-1. Use a Windows 11 x64 test machine with the Visual Studio C++ desktop workload, CMake and Windows 11 SDK 10.0.22000.0 or newer.
-2. Build and install Microsoft's Virtual Camera MSI using its sample instructions. The sample Media Source must be registered. The reference revision is 626f8b19c5f367602f2e89c6b314573d3776c9df.
-   https://github.com/microsoft/Windows-Camera/tree/626f8b19c5f367602f2e89c6b314573d3776c9df/Samples/VirtualCamera
-3. In a terminal from this directory, run:
+- `windows-reader/`: native Media Foundation source, authenticated JPEG frame reader, camera registration utility, and Windows regression tests.
+- `BIGJOE_VIRTUAL_CAM_GITHUB_DESKTOP_STARTER (2)/`: security-restricted Electron wrapper for the hosted BIGJOE studio. Its media permission prompt covers camera and microphone requests separately from the native camera.
+- `.github/workflows/windows-production.yml`: Windows x64 build, tests, and unsigned installer artifacts.
 
-   ```powershell
-   cmake -S . -B build -A x64
-   cmake --build build --config Release
-   .\build\Release\BigjoeNativeCameraCheck.exe
-   ```
+The studio website/backend source is not in this repository. No sender that obtains an AI session token from the hosted studio is included. The native source expects the studio or an authorized companion to provide JPEG frames through the authenticated loopback contract below; without a valid local receiver it emits a black frame with the disclosure watermark. Do not treat a successful build or registration as proof of live AI delivery.
 
-## Build with GitHub Actions
+## Build and regression tests (Windows)
 
-Place the contents of this folder at the root of your GitHub repository, including the hidden `.github` folder. The workflow runs when the source is pushed, or manually from **Actions → Build BIGJOE Windows camera test utility → Run workflow** after it is on the default branch.
-
-A successful run provides an unsigned x64 executable, its SHA-256 hash, this guide, and the signing script under **Artifacts**. After extracting that artifact, use `-Path .\BigjoeNativeCameraCheck.exe` when signing. Signing changes the hash. Use the new hash printed by the signing script for the signed file. The build does not install Microsoft's sample or test camera enumeration.
-
-## Sign a Windows build
-
-From Developer PowerShell for Visual Studio, run the included script against the compiled test utility. It uses a code-signing certificate available in the Windows certificate store and your provider's HTTPS timestamp URL. Add `-LocalMachineStore` if the certificate is in the machine store. For a cloud signer, follow your provider's signing workflow.
+Use Windows 11 (build 22000 or newer), Visual Studio 2022 C++ tools, CMake 3.21+, and a Windows 11 SDK. From the repository root in a Visual Studio Developer PowerShell:
 
 ```powershell
-.\Sign-Release.ps1 -Path .\build\Release\BigjoeNativeCameraCheck.exe -Thumbprint '<40 hex characters>' -TimestampUrl '<provider HTTPS timestamp URL>'
+cmake -S windows-reader/media-foundation -B build -A x64
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
 ```
 
-The script verifies the Authenticode signature and timestamp, then prints the SHA-256 hash of the signed file. Confirm the publisher shown by SignTool matches your signing identity. For a future BIGJOE release, sign the BIGJOE-owned EXE and DLL before packaging, then sign and verify the finished installer.
+The tests cover Media Foundation source/stream behavior, sample timestamps and request tokens, output disclosure pixels, and the DLL activation factory. They do not enumerate a physical camera or make a video call.
 
-## Verify
+The GitHub Actions workflow runs the native x64 build and tests on Windows runners, checks and packages the Electron wrapper, and creates unsigned installers. CI does not exercise camera enumeration, consent dialogs, microphone routing, installer UI, or physical hardware.
 
-- With the terminal running, select BIGJOE Virtual Camera Test Pattern in Windows Camera, WhatsApp Desktop and Telegram Desktop if listed. Restart a client after registration if it caches camera devices.
-- In each compatible calling app, start a test call separately with a consenting participant. Verify the synthetic image remotely and check the microphone selected in the call app.
-- Press Enter in the camera terminal. Verify the feed ends and the camera disappears after refreshing the client list. Record the Windows build and each client version with the result.
-- Uninstall the Microsoft sample MSI after testing if it is no longer needed.
+## Install, register, and remove
 
-The next integration step is a BIGJOE-owned media source DLL that feeds processed studio frames to Windows. This prototype is source only and has no signed installer or confirmed client compatibility.
+Download and run `BIGJOE-Virtual-Camera-Setup-<version>.exe` from the workflow artifact on a Windows 11 x64 test device. The per-user installer needs no administrator privileges. On completion, choose the camera setup launcher and enter the receiver's 64-character lowercase hexadecimal session token into its hidden-input console prompt.
+
+The setup tool:
+
+1. Protects the token with Windows DPAPI for the current Windows user.
+2. Registers the native source COM class under that user's `HKCU\Software\Classes`.
+3. Registers the software camera through `MFCreateVirtualCamera` for that user.
+
+The encrypted token is stored under `%LOCALAPPDATA%\BIGJOE\VirtualCam`. The source requests only `http://127.0.0.1:47981/frame`, disables redirects, cookies and authentication negotiation, requires a bearer token, accepts bounded JPEG responses only, and expires stale frames to black. The frame carries a visible **BIGJOE AI OUTPUT** label. Uninstall removes the virtual camera registration, matching BIGJOE COM registration, and saved token.
+
+The loopback receiver is not packaged here. An authorized receiver must bind only to `127.0.0.1:47981`, accept `GET /frame`, authenticate the `Authorization: Bearer <64-character-token>` header, and return a `200 image/jpeg` response at 640x360. It must not expose the token or endpoint to an untrusted network. A `401` is treated as an unauthorized session; other responses, malformed images, and stale frames produce black output.
+
+## Camera and microphone use
+
+After registration, select **BIGJOE Virtual Camera Windows Virtual Camera** (Windows may append the words “Windows Virtual Camera”) in a compatible Windows camera selector. The calling app controls when it starts and stops the video stream. Stop capture in the calling app or remove the camera with the uninstaller.
+
+The native source currently advertises one fixed 640x360, 10-fps format. Start/stop is controlled by the calling app; image effects, device format selection, and other hosted-studio camera controls are not exposed by the native source.
+
+The Electron wrapper asks before granting the hosted studio access to the requested physical camera and/or microphone. Select the intended physical microphone in the studio or calling application. This project does **not** create a virtual microphone or reroute call audio: a virtual microphone requires a separately designed, signed, and tested audio device component. The native Media Foundation source transports video only.
+
+The hosted studio source is unavailable here, so there is no verified bridge that forwards its processed frames or exposes its camera controls to the native source. The token prompt and receiver interface are integration points, not proof that the hosted app supports them.
+
+## Release and device acceptance
+
+CI artifacts are unsigned test builds. Before public distribution, review dependencies, sign the native DLL, setup utility, and installer using an authorized Authenticode certificate, then verify the signed outputs and their hashes. Do not distribute unsigned artifacts as production releases.
+
+On a real Windows 11 device, separately verify installation and removal, camera enumeration, selecting the device in the intended clients, visible disclosure in a remote call, invalid/expired-token behavior, and camera start/stop. Check microphone permissions and audio independently with the physical microphone selected in the call app. Record OS build, client versions, and results. These hardware/client checks have not been performed by GitHub Actions or this repository's automated tests.
+
+No OBS dependency is required or introduced.
