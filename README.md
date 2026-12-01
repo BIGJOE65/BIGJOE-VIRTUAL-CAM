@@ -7,6 +7,7 @@ This repository builds a user-scoped Windows Media Foundation virtual camera and
 - `windows-reader/`: native Media Foundation source, authenticated JPEG frame reader, camera registration utility, and Windows regression tests.
 - `BIGJOE_VIRTUAL_CAM_GITHUB_DESKTOP_STARTER (2)/`: security-restricted Electron wrapper for the hosted BIGJOE studio. Its media permission prompt covers camera and microphone requests separately from the native camera.
 - `.github/workflows/windows-production.yml`: Windows x64 build, tests, and unsigned installer artifacts.
+- `RELEASE.md` and `DEVICE-ACCEPTANCE.md`: release-signing guidance and the production/device acceptance gates.
 
 The studio website/backend source is not in this repository. No sender that obtains an AI session token from the hosted studio is included. The native source expects the studio or an authorized companion to provide JPEG frames through the authenticated loopback contract below; without a valid local receiver it emits a black frame with the disclosure watermark. Do not treat a successful build or registration as proof of live AI delivery.
 
@@ -52,6 +53,6 @@ The hosted studio source is unavailable here, so there is no verified bridge tha
 
 CI artifacts are unsigned test builds. Before public distribution, review dependencies, sign the native DLL, setup utility, and installer using an authorized Authenticode certificate, then verify the signed outputs and their hashes. Do not distribute unsigned artifacts as production releases.
 
-On a real Windows 11 device, separately verify installation and removal, camera enumeration, selecting the device in the intended clients, visible disclosure in a remote call, invalid/expired-token behavior, and camera start/stop. Check microphone permissions and audio independently with the physical microphone selected in the call app. Record OS build, client versions, and results. These hardware/client checks have not been performed by GitHub Actions or this repository's automated tests.
+See [`RELEASE.md`](RELEASE.md) for signing controls and artifact order, and [`DEVICE-ACCEPTANCE.md`](DEVICE-ACCEPTANCE.md) for the open production gates and test record. End-to-end AI frame delivery, audio routing/synchronization, hardware/client behavior, and installer device acceptance have not been established by CI. Keep this pull request in draft until actual device acceptance testing passes.
 
 No OBS dependency is required or introduced.
