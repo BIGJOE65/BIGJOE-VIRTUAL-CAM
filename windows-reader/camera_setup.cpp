@@ -92,6 +92,29 @@ HRESULT UnregisterClass(const std::wstring& serverPath) {
     return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND ? S_OK : HRESULT_FROM_WIN32(status);
 }
 
+HRESULT IsClassRegistered(const std::wstring& serverPath, bool& registered) {
+    registered = false;
+    std::wstring keyPath = classKey;
+    keyPath += L"\\InprocServer32";
+    HKEY key = nullptr;
+    LONG status = RegOpenKeyExW(HKEY_CURRENT_USER, keyPath.c_str(), 0, KEY_QUERY_VALUE, &key);
+    if (status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND) return S_OK;
+    if (status != ERROR_SUCCESS) return HRESULT_FROM_WIN32(status);
+
+    std::array<wchar_t, 32768> registeredPath{};
+    DWORD type = 0;
+    DWORD bytes = static_cast<DWORD>(registeredPath.size() * sizeof(wchar_t));
+    status = RegQueryValueExW(key, nullptr, nullptr, &type,
+        reinterpret_cast<BYTE*>(registeredPath.data()), &bytes);
+    RegCloseKey(key);
+    if (status != ERROR_SUCCESS) return HRESULT_FROM_WIN32(status);
+    if (type != REG_SZ || _wcsicmp(registeredPath.data(), serverPath.c_str()) != 0) {
+        return HRESULT_FROM_WIN32(ERROR_ACCESS_DENIED);
+    }
+    registered = true;
+    return S_OK;
+}
+
 HRESULT CreateVirtualCamera(IMFVirtualCamera** camera) {
     return MFCreateVirtualCamera(MFVirtualCameraType_SoftwareCameraSource,
         MFVirtualCameraLifetime_System, MFVirtualCameraAccess_CurrentUser,
@@ -101,7 +124,43 @@ HRESULT CreateVirtualCamera(IMFVirtualCamera** camera) {
 HRESULT ReadToken(std::wstring& token) {
     const HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
     DWORD originalMode = 0;
-    if (input == INVALID_HANDLE_VALUE || !GetConsoleMode(input, &originalMode)) {
+    if (input == INVALID_HANDLE_VALUE) return HRESULT_FROM_WIN32(ERROR_INVALID_HANDLE);
+
+    if (!GetConsoleMode(input, &originalMode) && GetFileType(input) == FILE_TYPE_PIPE) {
+        std::array<char, 128> buffer{};
+        DWORD length = 0;
+        DWORD readError = ERROR_SUCCESS;
+        while (length < buffer.size() - 1) {
+            DWORD count = 0;
+            if (!ReadFile(input, buffer.data() + length,
+                          static_cast<DWORD>(buffer.size() - 1 - length), &count, nullptr)) {
+                readError = GetLastError();
+                if (readError == ERROR_BROKEN_PIPE) readError = ERROR_SUCCESS;
+                break;
+            }
+            if (count == 0) break;
+            length += count;
+        }
+        if (length == buffer.size() - 1 && readError == ERROR_SUCCESS) {
+            SecureZeroMemory(buffer.data(), buffer.size());
+            return HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER);
+        }
+        while (length && (buffer[length - 1] == '\r' || buffer[length - 1] == '\n')) --length;
+        bool valid = readError == ERROR_SUCCESS && length == 64;
+        for (DWORD i = 0; valid && i < length; ++i) {
+            const char ch = buffer[i];
+            valid = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+        }
+        if (valid) {
+            token.reserve(length);
+            for (DWORD i = 0; i < length; ++i) token.push_back(static_cast<wchar_t>(buffer[i]));
+        }
+        SecureZeroMemory(buffer.data(), buffer.size());
+        return readError == ERROR_SUCCESS ? (valid ? S_OK : E_INVALIDARG) :
+            HRESULT_FROM_WIN32(readError);
+    }
+
+    if (!GetConsoleMode(input, &originalMode)) {
         return HRESULT_FROM_WIN32(ERROR_INVALID_HANDLE);
     }
     if (!SetConsoleMode(input, (originalMode | ENABLE_LINE_INPUT) & ~ENABLE_ECHO_INPUT)) {
@@ -149,16 +208,19 @@ HRESULT Install() {
 }
 
 HRESULT Uninstall() {
-    ComPtr<IMFVirtualCamera> camera;
-    HRESULT hr = CreateVirtualCamera(camera.GetAddressOf());
-    if (FAILED(hr)) return hr;
-    hr = camera->Remove();
-    if (FAILED(hr) && hr != MF_E_NOT_FOUND && hr != HRESULT_FROM_WIN32(ERROR_NOT_FOUND)) return hr;
-    const HRESULT shutdown = camera->Shutdown();
-    if (FAILED(shutdown)) return shutdown;
-
     std::wstring serverPath;
-    hr = GetModulePath(serverPath);
+    HRESULT hr = GetModulePath(serverPath);
+    bool registered = false;
+    if (SUCCEEDED(hr)) hr = IsClassRegistered(serverPath, registered);
+    if (SUCCEEDED(hr) && registered) {
+        ComPtr<IMFVirtualCamera> camera;
+        hr = CreateVirtualCamera(camera.GetAddressOf());
+        if (SUCCEEDED(hr)) {
+            hr = camera->Remove();
+            if (FAILED(hr) && hr != MF_E_NOT_FOUND && hr != HRESULT_FROM_WIN32(ERROR_NOT_FOUND)) return hr;
+            hr = camera->Shutdown();
+        }
+    }
     if (SUCCEEDED(hr)) hr = UnregisterClass(serverPath);
     if (FAILED(hr)) return hr;
     hr = bigjoe::DeleteSessionToken();

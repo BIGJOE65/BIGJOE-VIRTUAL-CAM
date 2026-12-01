@@ -5,11 +5,11 @@ This repository builds a user-scoped Windows Media Foundation virtual camera and
 ## What is included
 
 - `windows-reader/`: native Media Foundation source, authenticated JPEG frame reader, camera registration utility, and Windows regression tests.
-- `BIGJOE_VIRTUAL_CAM_GITHUB_DESKTOP_STARTER (2)/`: security-restricted Electron wrapper for the hosted BIGJOE studio. Its media permission prompt covers camera and microphone requests separately from the native camera.
-- `.github/workflows/windows-production.yml`: Windows x64 build, tests, and unsigned installer artifacts.
+- `BIGJOE_VIRTUAL_CAM_GITHUB_DESKTOP_STARTER (2)/`: security-restricted Electron wrapper for the hosted BIGJOE studio, a loopback-only authenticated frame receiver, consent-gated local output controls, and Node regression tests. Its media permission prompt covers camera and microphone requests separately from the native camera.
+- `.github/workflows/windows-production.yml`: Windows x64 build, tests, and one unified unsigned standalone installer containing the desktop wrapper, local receiver, native setup utility, and Media Foundation camera DLL.
 - `RELEASE.md` and `DEVICE-ACCEPTANCE.md`: release-signing guidance and the production/device acceptance gates.
 
-The studio website/backend source is not in this repository. No sender that obtains an AI session token from the hosted studio is included. The native source expects the studio or an authorized companion to provide JPEG frames through the authenticated loopback contract below; without a valid local receiver it emits a black frame with the disclosure watermark. Do not treat a successful build or registration as proof of live AI delivery.
+The studio website/backend source is not in this repository. The desktop wrapper now supplies the secure local receiver and generates a random 256-bit session token protected by Windows secure storage; the same token is stored by the native setup utility with DPAPI. The hosted studio does not yet include a sender/pairing flow in this checkout, so no AI frames are delivered until that authorized AppDeploy-side integration is made. Without a fresh valid frame, the native source emits a black frame with the disclosure watermark. Do not treat a successful build or registration as proof of live AI delivery.
 
 ## Build and regression tests (Windows)
 
@@ -27,7 +27,7 @@ The GitHub Actions workflow runs the native x64 build and tests on Windows runne
 
 ## Install, register, and remove
 
-Download and run `BIGJOE-Virtual-Camera-Setup-<version>.exe` from the workflow artifact on a Windows 11 x64 test device. The per-user installer needs no administrator privileges. On completion, choose the camera setup launcher and enter the receiver's 64-character lowercase hexadecimal session token into its hidden-input console prompt.
+Download and run `BIGJOE-Virtual-Cam-Setup-<version>.exe` from the `bigjoe-unified-windows-x64-unsigned` workflow artifact on a Windows 11 x64 test device. The per-user installer needs no administrator privileges and contains the Electron studio wrapper, receiver, native setup utility, and Media Foundation camera DLL. Launch BIGJOE Virtual Cam, then use its Camera menu to register or remove the native camera; registration passes the token through a private process pipe and stores it with Windows DPAPI.
 
 The setup tool:
 
@@ -37,7 +37,7 @@ The setup tool:
 
 The encrypted token is stored under `%LOCALAPPDATA%\BIGJOE\VirtualCam`. The source requests only `http://127.0.0.1:47981/frame`, disables redirects, cookies and authentication negotiation, requires a bearer token, accepts bounded JPEG responses only, and expires stale frames to black. The frame carries a visible **BIGJOE AI OUTPUT** label. Uninstall removes the virtual camera registration, matching BIGJOE COM registration, and saved token.
 
-The loopback receiver is not packaged here. An authorized receiver must bind only to `127.0.0.1:47981`, accept `GET /frame`, authenticate the `Authorization: Bearer <64-character-token>` header, and return a `200 image/jpeg` response at 640x360. It must not expose the token or endpoint to an untrusted network. A `401` is treated as an unauthorized session; other responses, malformed images, and stale frames produce black output.
+The Electron app starts its receiver automatically but leaves camera output disabled until the user chooses **START CAMERA**. It binds only to `127.0.0.1:47981`. The hosted sender must POST a 640x360 `image/jpeg` frame to `/frame` with `Authorization: Bearer <64-character-token>`; the native camera reads fresh frames through authenticated `GET /frame`. Requests are bounded, rate-limited, checked for the exact studio origin when browser CORS is used, and limited to the expected JPEG dimensions and media type. A `401`, inactive receiver, invalid image, or stale frame produces black output. Use the Camera menu's pairing action to copy the token only into an authorized studio flow; never include it in URLs or logs. The hosted sender/pairing flow is not included in this repository yet.
 
 ## Camera and microphone use
 

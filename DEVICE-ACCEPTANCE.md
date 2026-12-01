@@ -4,16 +4,17 @@ This checklist separates what automated builds can verify from what requires an 
 
 ## Current verified scope
 
-- The repository contains a Windows Media Foundation video source, a loopback JPEG reader, DPAPI-protected receiver-token storage, user-scoped camera registration, visible `BIGJOE AI OUTPUT` pixels, regression tests, an Electron wrapper with explicit camera/microphone consent prompts, and unsigned installer definitions.
+- The repository contains a Windows Media Foundation video source, an authenticated loopback JPEG receiver/reader, Windows secure-storage and DPAPI-protected session tokens, user-scoped camera registration, visible `BIGJOE AI OUTPUT` pixels, regression tests, an Electron wrapper with explicit camera/microphone consent prompts and output controls, and unsigned installer definitions.
 - The frame reader requires an authenticated `GET http://127.0.0.1:47981/frame` response, expects bounded `image/jpeg` data at 640x360, rejects redirects, and blanks expired or invalid frames.
-- The hosted-studio source/backend and a component that sends hosted AI frames to this receiver are **not included**. The local reader contract is not evidence that the hosted service supports this protocol.
+- The hosted-studio source/backend and the client-side sender/pairing UI that transmits hosted AI frames to this receiver are **not included**. The receiver implementation and mock contract tests are not evidence that the hosted service supports this protocol.
 - There is no virtual microphone, audio router, or audio/video synchronization implementation. The wrapper's microphone permission prompt only grants access to the selected physical microphone; it does not route microphone audio through the camera.
 - GitHub-hosted Windows runners can compile and test native components but cannot establish physical-device enumeration, client compatibility, real camera lifecycle behavior, or microphone routing.
 
 ## Blockers before production
 
 - [ ] Obtain and review the authorized hosted-studio sender/API source and document its consent, session lifecycle, and data-flow behavior.
-- [ ] Implement and test a frame sender/receiver integration that obtains frames only after explicit user action, binds only to loopback, authenticates every request, handles session expiry/revocation, limits payload size/rate, and stops cleanly. The hosted app must actually connect to it; a standalone mock receiver is insufficient.
+- [x] Implement the local loopback receiver with authenticated frame delivery, payload/media validation, bounded requests, token protection, explicit output enable/disable, and receiver status.
+- [ ] Implement and test the AppDeploy-side frame sender/pairing UI that obtains frames only after explicit user action, handles session expiry/revocation, and stops cleanly. The hosted app must actually connect to the receiver; a local receiver/mock is insufficient.
 - [ ] Define whether audio is in scope. If AI/audio must be exposed as a virtual microphone, specify the authorized audio source, consent UX, format, latency, clock/drift policy, and supported call clients before implementing a separately reviewed and signed audio device component. If audio is not in scope, state that explicitly in product UX and release notes; do not imply that the camera routes audio.
 - [ ] Add lifecycle and recovery acceptance for camera activation/deactivation, receiver unavailable, rejected/revoked token, receiver restart, rapid client start/stop, and application exit. Confirm stale content becomes black and disclosure remains visible whenever output is presented.
 - [ ] Complete installer acceptance on a clean Windows 11 x64 device: per-user install, registration, repair/reinstall, token replacement, uninstall while idle, uninstall while a client is using the camera, retry after removal failure, and confirmation no unrelated registry entries/files are removed.

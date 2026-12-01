@@ -1,4 +1,4 @@
-name: Windows x64 build, tests, and installers
+name: Windows x64 build, tests, and unified standalone installer
 
 on:
   push:
@@ -90,35 +90,21 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
-      - name: Install Inno Setup
-        run: choco install innosetup --yes --no-progress
-
-      - name: Package native standalone installer
+      - name: Hash the unified standalone installer
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path release | Out-Null
-          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          if (-not (Test-Path -LiteralPath $compiler)) { throw "Inno Setup compiler not found: $compiler" }
-          & $compiler bigjoe-camera.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-FileHash -Algorithm SHA256 -LiteralPath release/BIGJOE-Virtual-Camera-Setup-0.2.0.exe |
+          $installers = Get-ChildItem -LiteralPath 'BIGJOE_VIRTUAL_CAM_GITHUB_DESKTOP_STARTER (2)/release' -Filter '*.exe'
+          if ($installers.Count -ne 1) { throw "Expected one unified installer, found $($installers.Count)." }
+          Get-FileHash -Algorithm SHA256 -LiteralPath $installers[0].FullName |
             ForEach-Object { "$($_.Hash)  $($_.Path | Split-Path -Leaf)" } |
-            Set-Content -Encoding ascii release/SHA256SUMS.txt
+            Set-Content -Encoding ascii 'BIGJOE_VIRTUAL_CAM_GITHUB_DESKTOP_STARTER (2)/release/SHA256SUMS.txt'
 
-      - name: Upload unsigned native installer
+      - name: Upload unified standalone installer
         uses: actions/upload-artifact@v4
         with:
-          name: bigjoe-native-camera-windows-x64-unsigned
+          name: bigjoe-unified-windows-x64-unsigned
           path: |
-            release/BIGJOE-Virtual-Camera-Setup-0.2.0.exe
-            release/SHA256SUMS.txt
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload unsigned hosted-studio desktop installer
-        uses: actions/upload-artifact@v4
-        with:
-          name: bigjoe-hosted-studio-windows-x64-unsigned
-          path: BIGJOE_VIRTUAL_CAM_GITHUB_DESKTOP_STARTER (2)/release/*.exe
+            BIGJOE_VIRTUAL_CAM_GITHUB_DESKTOP_STARTER (2)/release/*.exe
+            BIGJOE_VIRTUAL_CAM_GITHUB_DESKTOP_STARTER (2)/release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14

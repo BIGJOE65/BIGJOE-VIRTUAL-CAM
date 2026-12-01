@@ -6,7 +6,7 @@
   "main": "desktop/main.cjs",
   "scripts": {
     "start": "electron .",
-    "check": "node --check desktop/main.cjs && node --check desktop/urls.cjs && node --test test/*.test.cjs",
+    "check": "node --check desktop/main.cjs && node --check desktop/urls.cjs && node --check desktop/receiver.cjs && node --check desktop/receiver-token.cjs && node --test test/*.test.cjs",
     "dist:win": "electron-builder --win nsis --x64"
   },
   "devDependencies": {
@@ -19,11 +19,22 @@
     "artifactName": "BIGJOE-Virtual-Cam-Setup-${version}.${ext}",
     "directories": {"output": "release"},
     "files": ["desktop/**/*", "package.json"],
+    "extraResources": [
+      {
+        "from": "../mf-build/Release/BigjoeVirtualCameraSetup.exe",
+        "to": "native/BigjoeVirtualCameraSetup.exe"
+      },
+      {
+        "from": "../mf-build/Release/BigjoeCameraActivation.dll",
+        "to": "native/BigjoeCameraActivation.dll"
+      }
+    ],
     "win": {"target": ["nsis"], "verifyUpdateCodeSignature": true},
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "include": "desktop/installer.nsh"
     },
     "publish": null
   }

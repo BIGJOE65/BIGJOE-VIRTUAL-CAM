@@ -1,6 +1,6 @@
 # Windows release and code-signing procedure
 
-This project is **not ready for production release** until the receiver, audio scope, and device-acceptance gates in `DEVICE-ACCEPTANCE.md` are complete. CI artifacts are unsigned test builds and must not be presented as production releases.
+This project is **not ready for production release** until the hosted-studio sender, audio scope, and device-acceptance gates in `DEVICE-ACCEPTANCE.md` are complete. CI produces one unsigned unified standalone installer and it must not be presented as a production release.
 
 ## Signing prerequisites
 
@@ -11,11 +11,11 @@ This project is **not ready for production release** until the receiver, audio s
 
 ## Required artifact order
 
-1. Build the native x64 targets and run all CTest, frame-reader, wrapper, and installer checks on Windows.
+1. Build the native x64 targets, run all CTest, frame-reader and wrapper checks, then build and test the unified standalone installer on Windows.
 2. Review dependencies and generate a software bill of materials. Investigate advisories and provenance for Electron, electron-builder, npm transitive packages, and the Windows toolchain. Do not treat pinned direct npm versions as a locked transitive dependency graph; the desktop package currently has no committed npm lockfile.
 3. Sign the native activation DLL and native setup executable. Verify each signature and timestamp with `signtool verify /pa /all /v <file>` (or the approved equivalent).
-4. Package the signed native files into the Inno Setup installer. Sign the finished installer after packaging.
-5. Sign the hosted-studio Electron installer independently if it is included in the release. Verify its publisher and timestamp as well.
+4. Package the signed native files with the receiver and hosted-studio wrapper in the unified NSIS installer. Sign the finished installer after packaging.
+5. Verify the unified installer's publisher and timestamp as well.
 6. Recompute SHA-256 hashes **after signing** and publish the exact hashes alongside the signed files. Hashes of unsigned CI artifacts do not apply to signed outputs.
 7. Test the signed installers on a clean Windows 11 x64 machine, including upgrade/reinstall and uninstall. Record OS build, client versions, test results, signer identity, commit, and artifact hashes.
 
