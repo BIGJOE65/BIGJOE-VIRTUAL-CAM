@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, clipboard, dialog, Menu, safeStorage, session, shell } = require('electron');
 const { APP_URL, isAppUrl, isAllowedExternalUrl } = require('./urls.cjs');
-const { describeRequestedMedia } = require('./media-permissions.cjs');
+const { describeAuthorizedMediaRequest } = require('./media-permissions.cjs');
 const { createReceiverService } = require('./receiver.cjs');
 const { loadOrCreateReceiverToken } = require('./receiver-token.cjs');
 
@@ -33,13 +33,11 @@ function openExternalSafely(url) {
 
 function configurePermissions() {
   // A website cannot receive camera/microphone permission automatically.
-  // Permission is limited to the existing BIGJOE HTTPS origin and requires a user decision.
+  // Permission is limited to the exact BIGJOE HTTPS origin and requires a user decision.
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
-    if (!isAppUrl(webContents.getURL()) || permission !== 'media') {
-      callback(false);
-      return;
-    }
-    const devices = describeRequestedMedia(details && details.mediaTypes);
+    const devices = describeAuthorizedMediaRequest(
+      webContents.getURL(), permission, details && details.mediaTypes
+    );
     if (!devices) {
       callback(false);
       return;
