@@ -40,11 +40,12 @@ jobs:
             ['Bearer ' + 'a'.repeat(64), [200, jpeg]],
             ['Bearer ' + 'b'.repeat(64), [200, Buffer.from([255,216,255,217])]],
             ['Bearer ' + 'd'.repeat(64), [204]],
+            ['Bearer ' + 'e'.repeat(64), [200, jpeg, 'text/plain']],
           ]);
           const server = createServer((request, response) => {
-            const [status, body] = request.url === '/frame' && request.method === 'GET'
+            const [status, body, contentType = 'image/jpeg'] = request.url === '/frame' && request.method === 'GET'
               ? responses.get(request.headers.authorization) ?? [401] : [404];
-            response.writeHead(status, body ? { 'Content-Type': 'image/jpeg', 'Content-Length': body.length } : {});
+            response.writeHead(status, body ? { 'Content-Type': contentType, 'Content-Length': body.length } : {});
             response.end(body);
           });
           server.listen(47981, '127.0.0.1', () => {

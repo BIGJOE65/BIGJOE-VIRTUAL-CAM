@@ -1,0 +1,45 @@
+name: BIGJOE Windows desktop build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build native camera components
+        run: |
+          cmake -S windows-reader/media-foundation -B mf-build -A x64
+          cmake --build mf-build --config Release
+          ctest --test-dir mf-build -C Release --output-on-failure
+      - name: Install dependencies
+        working-directory: BIGJOE_VIRTUAL_CAM_GITHUB_DESKTOP_STARTER (2)
+        run: npm install --no-audit --no-fund
+      - name: Run static checks and unit tests
+        working-directory: BIGJOE_VIRTUAL_CAM_GITHUB_DESKTOP_STARTER (2)
+        run: npm run check
+      - name: Build unsigned Windows installer
+        working-directory: BIGJOE_VIRTUAL_CAM_GITHUB_DESKTOP_STARTER (2)
+        run: npm run dist:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Upload installer for manual testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: bigjoe-windows-unsigned-test-installer
+          path: BIGJOE_VIRTUAL_CAM_GITHUB_DESKTOP_STARTER (2)/release/*.exe
+          if-no-files-found: error
+          retention-days: 7

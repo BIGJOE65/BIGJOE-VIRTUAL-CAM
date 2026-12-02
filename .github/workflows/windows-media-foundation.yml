@@ -1,0 +1,25 @@
+name: Verify Windows Media Foundation adapter
+on:
+  push:
+    branches: [codex/verify-media-foundation-adapter]
+    paths: ['windows-reader/**', '.github/workflows/windows-media-foundation.yml']
+  pull_request:
+    paths: ['windows-reader/**', '.github/workflows/windows-media-foundation.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S windows-reader/media-foundation -B mf-build -A x64
+      - run: cmake --build mf-build --config Release
+      - run: ctest --test-dir mf-build -C Release --output-on-failure
+      - name: Upload unsigned Windows output preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: bigjoe-ai-output-preview-windows-x64-unsigned
+          path: mf-build/Release/BigjoeOutputPreview.exe
+          if-no-files-found: error
+          retention-days: 14

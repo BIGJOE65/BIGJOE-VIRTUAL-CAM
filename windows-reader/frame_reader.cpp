@@ -52,10 +52,12 @@ ReadResult ReadFrame(const std::wstring& token, Pixels& pixels) {
     if (!request || !WinHttpSetOption(request.get(), WINHTTP_OPTION_DISABLE_FEATURE, &disabled, sizeof(disabled))) {
         return ReadResult::blank;
     }
-    const std::wstring authorization = L"Authorization: Bearer " + token;
-    if (!WinHttpSendRequest(request.get(), authorization.c_str(), static_cast<DWORD>(authorization.size()),
-                            WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
-        !WinHttpReceiveResponse(request.get(), nullptr)) return ReadResult::blank;
+    std::wstring authorization = L"Authorization: Bearer " + token;
+    const BOOL sent = WinHttpSendRequest(request.get(), authorization.c_str(),
+        static_cast<DWORD>(authorization.size()), WINHTTP_NO_REQUEST_DATA, 0, 0, 0);
+    SecureZeroMemory(authorization.data(), authorization.size() * sizeof(wchar_t));
+    if (!sent || !WinHttpReceiveResponse(request.get(), nullptr)) return ReadResult::blank;
+    if (std::chrono::steady_clock::now() >= deadline) return ReadResult::blank;
     DWORD status = 0, size = sizeof(status);
     if (!WinHttpQueryHeaders(request.get(), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                             WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX)) {
@@ -63,6 +65,14 @@ ReadResult ReadFrame(const std::wstring& token, Pixels& pixels) {
     }
     if (status == 401) return ReadResult::unauthorized;
     if (status != 200) return ReadResult::blank;
+
+    std::array<wchar_t, 64> contentType{};
+    size = static_cast<DWORD>(contentType.size() * sizeof(wchar_t));
+    if (!WinHttpQueryHeaders(request.get(), WINHTTP_QUERY_CONTENT_TYPE, WINHTTP_HEADER_NAME_BY_INDEX,
+            contentType.data(), &size, WINHTTP_NO_HEADER_INDEX) ||
+        CompareStringOrdinal(contentType.data(), -1, L"image/jpeg", -1, TRUE) != CSTR_EQUAL) {
+        return ReadResult::blank;
+    }
 
     DWORD length = 0;
     size = sizeof(length);
