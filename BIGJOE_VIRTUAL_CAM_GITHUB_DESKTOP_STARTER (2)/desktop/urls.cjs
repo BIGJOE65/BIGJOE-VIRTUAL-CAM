@@ -6,7 +6,8 @@ const EXTERNAL_HOSTS = new Set([
   'web.whatsapp.com',
   'web.telegram.org',
   'telegram.org',
-  'www.telegram.org'
+  'www.telegram.org',
+  'meet.google.com'
 ]);
 
 function parseHttps(value) {
@@ -26,7 +27,8 @@ function isAppUrl(value) {
 
 function isAllowedExternalUrl(value) {
   const url = parseHttps(value);
-  return Boolean(url && EXTERNAL_HOSTS.has(url.hostname) && url.port === '');
+  const isZoomHost = Boolean(url && (url.hostname === 'zoom.us' || url.hostname.endsWith('.zoom.us')));
+  return Boolean(url && (EXTERNAL_HOSTS.has(url.hostname) || isZoomHost) && url.port === '');
 }
 
 module.exports = { APP_ORIGIN, APP_URL, isAppUrl, isAllowedExternalUrl };

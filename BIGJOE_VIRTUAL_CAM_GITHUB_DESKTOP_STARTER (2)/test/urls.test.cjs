@@ -17,10 +17,16 @@ test('only the exact BIGJOE HTTPS origin is an app URL', () => {
   ]) assert.equal(isAppUrl(invalid), false, invalid);
 });
 
-test('external navigation is restricted to named messaging domains', () => {
+test('external navigation is restricted to named messaging and call-client domains', () => {
   assert.equal(isAllowedExternalUrl('https://web.whatsapp.com/'), true);
   assert.equal(isAllowedExternalUrl('https://web.telegram.org/'), true);
+  assert.equal(isAllowedExternalUrl('https://meet.google.com/'), true);
+  assert.equal(isAllowedExternalUrl('https://zoom.us/j/123'), true);
+  assert.equal(isAllowedExternalUrl('https://us05web.zoom.us/j/123'), true);
   assert.equal(isAllowedExternalUrl('https://github.com/'), false);
+  assert.equal(isAllowedExternalUrl('https://zoom.us.evil.example/'), false);
+  assert.equal(isAllowedExternalUrl('https://evilzoom.us/'), false);
+  assert.equal(isAllowedExternalUrl('https://web.zoom.us:444/'), false);
   assert.equal(isAllowedExternalUrl('https://obsproject.com/download'), false);
   assert.equal(isAllowedExternalUrl('http://obsproject.com/download'), false);
 });
